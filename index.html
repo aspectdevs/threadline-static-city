@@ -661,7 +661,7 @@ const Input = {
       if (a === 'shoot') d = this.mouse.lmb || this.mouse.lmbTap;
       else if (a === 'pause') d = this.taps.has('Escape');
       else d = kd(a);
-      if (a === 'swing') { d = d || (K.swing === 'ShiftLeft' && this.held.has('ShiftRight')); this.aimSwing = this.mouse.rmb && typeof Game !== 'undefined' && Game.mode === 'play'; d = d || this.aimSwing; }
+      if (a === 'swing') { d = d || (K.swing === 'ShiftLeft' && this.held.has('ShiftRight')); const play = typeof Game !== 'undefined' && Game.mode === 'play'; this.aimZoom = play && this.mouse.rmb && this.held.has('ShiftLeft'); this.aimSwing = this.mouse.rmb && play && !this.aimZoom; d = this.aimZoom ? false : d || this.aimSwing; } // Shift + right mouse = aim zoom, not a swing
       if (a === 'dive') d = d || this.held.has('ControlLeft');
       if (this.gpNow[a]) d = true;
       this.down[a] = d; this.pressed[a] = d && !this.prev[a]; this.released[a] = !d && this.prev[a]; this.prev[a] = d;
@@ -5198,7 +5198,7 @@ const Cam = {
       this.finish(dt, PhoneFX.frameOffset()); return;
     }
     // ---------------- gameplay ----------------
-    const lk = Input.consumeLook(), sens = s.sens * 0.0022, inv = s.invertY ? -1 : 1;
+    const lk = Input.consumeLook(), sens = s.sens * 0.0022 * (Input.aimZoom ? 0.5 : 1), inv = s.invertY ? -1 : 1;
     let moved = Math.abs(lk.x) + Math.abs(lk.y) > 0;
     const live = !Game.paused && !Game.phone;
     if (live) {
@@ -5261,7 +5261,8 @@ const Cam = {
       const pch = this.pitch + pitchOff, cp2 = Math.cos(pch);
       const d2 = _v[9].set(Math.sin(this.yaw) * cp2, Math.sin(pch), Math.cos(this.yaw) * cp2);
       if (indoor) { dist = 2.6; side = 0.62; h = 0.15; fov = s.fov + 4; } // tight indoor framing, a touch wider
-      springTo(this.sideS, side, 6, dt);
+      if (Input.aimZoom) { dist = 1.8; side = 0.78; h = 0.12; fov = s.fov - 32; } // focused aim
+      springTo(this.sideS, side, Input.aimZoom ? 14 : 6, dt);
       const base = _v[5].copy(this.target); base.y += h;
       // never let the over-the-shoulder offset start inside a wall (pressed against a building after a crash
       // the camera used to end up inside it, and the building turned see-through)
@@ -5298,7 +5299,7 @@ const Cam = {
     const fwd = _v[12].subVectors(look, pos).normalize();
     camera.up.set(0, 1, 0).applyAxisAngle(fwd, roll);
     camera.lookAt(look);
-    this.fovNow = Interior.inside && this._wasIn && !this._fovIn ? fov : damp(this.fovNow, fov, 3.5, dt); this._fovIn = !!Interior.inside; camera.fov = this.fovNow;
+    this.fovNow = Interior.inside && this._wasIn && !this._fovIn ? fov : damp(this.fovNow, fov, Input.aimZoom || this._wasAim ? 12 : 3.5, dt); this._wasAim = Input.aimZoom || (this._wasAim && Math.abs(this.fovNow - fov) > 0.5); this._fovIn = !!Interior.inside; camera.fov = this.fovNow;
     this.finish(dt, 0);
   },
   finish(dt, offX) {
@@ -9437,6 +9438,7 @@ const Perch = {
     }
     const r = step(dt, first);
     Stealth.crouch = P.state === 'ground' && !!I.down.dive;
+    if (I.aimZoom && P.state === 'ground') P.facing = lerpAngle(P.facing, Cam.yaw + Math.PI, 1 - Math.exp(-14 * dt)); // turn to face your aim
     if (Stealth.crouch) { const hs = Math.hypot(P.vel.x, P.vel.z), cap = 3.2; if (hs > cap) { P.vel.x *= cap / hs; P.vel.z *= cap / hs; } }
     return r;
   };
